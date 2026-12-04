@@ -1,0 +1,12 @@
+Subject: Urgent: critical issue found at {{ property.address }}
+
+Dear {{ client.name }},
+
+During the inspection of {{ property.address }} our inspector recorded a critical issue that needs immediate attention.
+
+Please read the details here:
+{{ report.link }}
+
+If anyone is at risk, make the area safe and contact a qualified contractor straight away.
+
+InspectDesk Reports
