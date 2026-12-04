@@ -1,0 +1,9 @@
+Subject: Reminder: inspection tomorrow at {{ inspection.time }}
+
+Hello {{ inspector.name }},
+
+This is a reminder that you are booked to inspect {{ property.address }}, {{ property.postcode }} tomorrow ({{ inspection.date }}) from {{ inspection.time }} to {{ inspection.ends }}.
+
+Access notes: {{ inspection.notes | default: "none" }}
+
+InspectDesk Scheduling

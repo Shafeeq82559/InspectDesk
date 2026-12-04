@@ -1,0 +1,14 @@
+Subject: Your inspection quote {{ quote.reference }}
+
+Dear {{ client.name }},
+
+Thank you for your enquiry. Your quote is:
+
+Inspection fee: {{ quote.net | currency }}
+Discount: {{ quote.discount | currency }}
+VAT: {{ quote.vat | currency }}
+Total: {{ quote.total | currency }}
+
+This quote is valid until {{ quote.valid_until | date: "long" }}.
+
+InspectDesk

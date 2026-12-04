@@ -1,0 +1,13 @@
+[project]
+name = "inspectdesk"
+version = "2.3.0"
+description = "Building inspection scheduling, findings and report generation"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

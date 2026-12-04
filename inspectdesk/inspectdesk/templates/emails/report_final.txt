@@ -1,0 +1,13 @@
+Subject: Your inspection report for {{ property.address }} is ready
+
+Dear {{ client.name }},
+
+Your building inspection report ({{ report.reference }}) is now final.
+
+You can read and download it here:
+{{ report.link }}
+
+Overall risk score: {{ report.risk_score }} / 100.
+
+Kind regards,
+InspectDesk Reports
