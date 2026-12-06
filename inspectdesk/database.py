@@ -454,8 +454,8 @@ class VersionRepository(_Repository):
         version.id = cur.lastrowid
         return version
 
-    def highest_number(self) -> int:
-        row = self._one("SELECT MAX(number) FROM report_versions")
+    def highest_number(self, report_id: int) -> int:
+        row = self._one("SELECT MAX(number) FROM report_versions WHERE report_id = ?", (report_id,))
         return row[0] or 0
 
     def get(self, report_id: int, number: int) -> ReportVersion:

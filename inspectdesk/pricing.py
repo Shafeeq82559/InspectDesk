@@ -25,6 +25,11 @@ def base_fee(prop: Property, settings: Settings) -> Decimal:
     return fee + Decimal(extra) * Decimal(settings.commercial_fee_per_extra_sqm)
 
 
+def late_cancellation_fee(settings: Settings) -> Decimal:
+    """Return the late cancellation fee: 50% of the residential base fee."""
+    return to_pennies(Decimal(settings.residential_base_fee) * Decimal("0.5"))
+
+
 def to_pennies(amount: Decimal) -> Decimal:
     return Decimal(str(round(amount, 2))).quantize(PENNY)
 

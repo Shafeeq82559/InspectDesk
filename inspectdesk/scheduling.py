@@ -14,6 +14,7 @@ from .config import Settings
 from .database import Database
 from .errors import ConflictError, NotFoundError, SchedulingError, ValidationError
 from .models import Inspection, InspectionStatus, Role, User
+from .pricing import late_cancellation_fee
 from .utils import dates
 
 ALLOWED_TRANSITIONS = {
@@ -164,6 +165,8 @@ class SchedulingService:
         self._require_transition(inspection, InspectionStatus.CANCELLED)
         inspection.status = InspectionStatus.CANCELLED
         inspection.cancelled_at = now
+        if (inspection.starts_at - now) < timedelta(hours=24):
+            inspection.cancellation_fee = late_cancellation_fee(self.settings)
         self.db.inspections.update(inspection)
         self.audit.record("inspection", inspection.id, "cancelled", actor.id, now, reason)
         return inspection

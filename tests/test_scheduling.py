@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -163,3 +164,32 @@ def test_day_sheet_hides_cancelled(desk, client, house, admin, inspector):
     desk.scheduling.assign(drop.id, admin, NOW, inspector_id=inspector.id)
     desk.scheduling.cancel(drop.id, admin, NOW)
     assert [i.id for i in desk.scheduling.day_sheet(inspector.id, date(2026, 3, 4))] == [keep.id]
+
+
+def test_late_cancellation_less_than_24_hours_charges_fee(desk, client, house, admin):
+    """Cancel less than 24 hours before start: 50% of residential base fee charged."""
+    inspection = desk.scheduling.request_inspection(client, house.id, WEDNESDAY_10, NOW)
+    # Cancel within 24 hours of the start
+    cancel_time = datetime(2026, 3, 4, 6, 0)  # 4 hours before start
+    cancelled = desk.scheduling.cancel(inspection.id, client, cancel_time, "Late cancel")
+    assert cancelled.status == InspectionStatus.CANCELLED
+    assert cancelled.cancellation_fee == Decimal("125.00")
+
+
+def test_early_cancellation_24_hours_or_more_is_free(desk, client, house):
+    """Cancel 24+ hours before start: no fee charged."""
+    inspection = desk.scheduling.request_inspection(client, house.id, WEDNESDAY_10, NOW)
+    # NOW is exactly 54 hours before WEDNESDAY_10, so more than 24 hours
+    cancelled = desk.scheduling.cancel(inspection.id, client, NOW, "Early cancel")
+    assert cancelled.status == InspectionStatus.CANCELLED
+    assert cancelled.cancellation_fee == Decimal("0.00")
+
+
+def test_cancellation_fee_boundary_24_hours_exact(desk, client, house):
+    """Cancel exactly 24 hours before start: no fee (boundary is free)."""
+    inspection = desk.scheduling.request_inspection(client, house.id, WEDNESDAY_10, NOW)
+    # Cancel exactly 24 hours before start
+    cancel_time = datetime(2026, 3, 3, 10, 0)  # exactly 24 hours before WEDNESDAY_10
+    cancelled = desk.scheduling.cancel(inspection.id, client, cancel_time, "Exact boundary")
+    assert cancelled.status == InspectionStatus.CANCELLED
+    assert cancelled.cancellation_fee == Decimal("0.00")

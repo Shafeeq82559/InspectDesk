@@ -129,3 +129,10 @@ def test_require_role(desk, client, admin):
     desk.access.require_role(admin, Role.ADMIN)
     with pytest.raises(PermissionDenied):
         desk.access.require_role(client, Role.ADMIN, Role.INSPECTOR)
+
+
+def test_late_cancellation_fee_returns_half_residential_base(desk):
+    from inspectdesk.pricing import late_cancellation_fee
+
+    fee = late_cancellation_fee(desk.settings)
+    assert fee == Decimal("125.00")

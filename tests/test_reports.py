@@ -111,6 +111,46 @@ def test_old_versions_are_kept(desk, with_findings, inspector):
     assert desk.reports.content_for(report.id, inspector).content == "replacement text"
 
 
+def test_versions_are_counted_per_report(desk, client, house, warehouse, admin, inspector):
+    """Version numbers start at 1 for each report independently."""
+    house_start = started_inspection(desk, client, house, admin, inspector)
+    warehouse_start = started_inspection(desk, client, warehouse, admin, inspector, when=WEDNESDAY_10 + timedelta(days=1))
+    desk.findings.add(house_start.id, inspector, "Room A", "electrical", "minor", "Cosmetic scratch.", WEDNESDAY_10)
+    desk.findings.add(warehouse_start.id, inspector, "Bay 1", "fire_safety", "moderate", "Blocked exit.", WEDNESDAY_10)
+    house_report = desk.reports.create(house_start.id, inspector, LATER).report
+    warehouse_report = desk.reports.create(warehouse_start.id, inspector, LATER).report
+    assert house_report.current_version == 1
+    assert warehouse_report.current_version == 1
+
+
+def test_versions_independent_across_reports(desk, client, house, warehouse, admin, inspector):
+    """Each report tracks its own version count independently."""
+    house_start = started_inspection(desk, client, house, admin, inspector)
+    warehouse_start = started_inspection(desk, client, warehouse, admin, inspector, when=WEDNESDAY_10 + timedelta(days=1))
+    desk.findings.add(house_start.id, inspector, "Room A", "electrical", "minor", "Cosmetic scratch.", WEDNESDAY_10)
+    desk.findings.add(warehouse_start.id, inspector, "Bay 1", "fire_safety", "moderate", "Blocked exit.", WEDNESDAY_10)
+    house_report = desk.reports.create(house_start.id, inspector, LATER).report
+    warehouse_report = desk.reports.create(warehouse_start.id, inspector, LATER).report
+    desk.reports.edit(house_report.id, inspector, "# House v2", LATER, "House update")
+    desk.reports.edit(warehouse_report.id, inspector, "# Warehouse v2", LATER, "Warehouse update")
+    desk.reports.edit(house_report.id, inspector, "# House v3", LATER, "House update again")
+    assert desk.reports.versions.history(house_report.id)[-1].number == 3
+    assert desk.reports.versions.history(warehouse_report.id)[-1].number == 2
+    assert desk.reports.versions.get(house_report.id, 1).number == 1
+    assert desk.reports.versions.get(house_report.id, 2).number == 2
+    assert desk.reports.versions.get(house_report.id, 3).number == 3
+    assert desk.reports.versions.get(warehouse_report.id, 1).number == 1
+    assert desk.reports.versions.get(warehouse_report.id, 2).number == 2
+
+
+def test_version_count_starts_at_one_for_new_report(desk, with_findings, inspector):
+    """The first version of any report is always version 1."""
+    report = desk.reports.create(with_findings.id, inspector, LATER).report
+    assert report.current_version == 1
+    assert desk.reports.versions.get(report.id, 1).number == 1
+    assert len(desk.reports.versions.history(report.id)) == 1
+
+
 def test_finalise_locks_report(desk, with_findings, inspector):
     report = desk.reports.create(with_findings.id, inspector, LATER).report
     final = desk.reports.finalise(report.id, inspector, LATER)
