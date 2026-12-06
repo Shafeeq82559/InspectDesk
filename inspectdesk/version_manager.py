@@ -18,7 +18,7 @@ class VersionManager:
         self.db = db
 
     def next_number(self, report: Report) -> int:
-        return self.db.versions.highest_number() + 1
+        return self.db.versions.highest_number(report.id) + 1
 
     def add(self, report: Report, content: str, user_id: int, now: datetime, note: str = "") -> ReportVersion:
         if report.locked:

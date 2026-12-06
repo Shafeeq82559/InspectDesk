@@ -162,3 +162,53 @@ def test_report_reference_format(desk, with_findings, inspector):
 def test_inspection_date_is_long_format(desk, with_findings, inspector):
     content = desk.reports.create(with_findings.id, inspector, datetime(2026, 3, 4, 15, 0)).version.content
     assert "**Inspection date:** Wednesday 4 March 2026" in content
+
+
+def test_version_numbers_are_per_report(desk, client, house, warehouse, admin, inspector):
+    """Each report starts its version numbering at 1 independently of other reports."""
+    inspection_house = started_inspection(desk, client, house, admin, inspector)
+    desk.findings.add(inspection_house.id, inspector, "Kitchen", "electrical", "major", "Fault.", WEDNESDAY_10)
+    report_house = desk.reports.create(inspection_house.id, inspector, LATER).report
+
+    inspection_warehouse = started_inspection(desk, client, warehouse, admin, inspector, when=WEDNESDAY_10 + timedelta(days=1))
+    desk.findings.add(inspection_warehouse.id, inspector, "Bay", "fire_safety", "moderate", "Fault.", WEDNESDAY_10 + timedelta(days=1))
+    report_warehouse = desk.reports.create(inspection_warehouse.id, inspector, LATER).report
+
+    assert report_house.current_version == 1
+    assert report_warehouse.current_version == 1
+    assert desk.reports.versions.get(report_house.id, 1).number == 1
+    assert desk.reports.versions.get(report_warehouse.id, 1).number == 1
+
+
+def test_second_version_starts_at_2_per_report(desk, client, house, warehouse, admin, inspector):
+    """Editing each report increments only that report's version count."""
+    inspection_house = started_inspection(desk, client, house, admin, inspector)
+    desk.findings.add(inspection_house.id, inspector, "Kitchen", "electrical", "major", "Fault.", WEDNESDAY_10)
+    report_house = desk.reports.create(inspection_house.id, inspector, LATER).report
+    desk.reports.edit(report_house.id, inspector, "Edited house.", LATER, "update")
+
+    inspection_warehouse = started_inspection(desk, client, warehouse, admin, inspector, when=WEDNESDAY_10 + timedelta(days=1))
+    desk.findings.add(inspection_warehouse.id, inspector, "Bay", "fire_safety", "moderate", "Fault.", WEDNESDAY_10 + timedelta(days=1))
+    report_warehouse = desk.reports.create(inspection_warehouse.id, inspector, LATER).report
+    desk.reports.edit(report_warehouse.id, inspector, "Edited warehouse.", LATER, "update")
+
+    house_versions = desk.reports.versions.history(report_house.id)
+    assert [v.number for v in house_versions] == [1, 2]
+    warehouse_versions = desk.reports.versions.history(report_warehouse.id)
+    assert [v.number for v in warehouse_versions] == [1, 2]
+    assert desk.reports.get_for(report_house.id, admin).current_version == 2
+    assert desk.reports.get_for(report_warehouse.id, admin).current_version == 2
+
+
+def test_version_number_is_exactly_next_integer_per_report(desk, with_findings, inspector):
+    """Each new version number is exactly one greater than the highest for that report."""
+    report = desk.reports.create(with_findings.id, inspector, LATER).report
+    assert report.current_version == 1
+
+    desk.reports.edit(report.id, inspector, "Second version content", LATER, "edit1")
+    history = desk.reports.versions.history(report.id)
+    assert history[1].number == 2
+
+    desk.reports.edit(report.id, inspector, "Third version content", LATER, "edit2")
+    history = desk.reports.versions.history(report.id)
+    assert history[2].number == 3

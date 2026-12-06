@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Callable, Protocol
 
 from .config import Settings
 from .database import Database
 from .errors import DeliveryError
-from .models import Email, EmailStatus, Report, User
+from .models import Email, EmailStatus, Inspection, InspectionStatus, Report, User
+from .sla import is_working_day
 from .template_store import TemplateStore
 from .utils.ids import report_reference
 
@@ -120,3 +121,40 @@ class Notifier:
     def quote_issued(self, client: User, quote_data: dict, now: datetime) -> Email:
         subject, body = self.render("quote", {"client": {"name": client.name}, "quote": quote_data})
         return self.send(client.email, subject, body, now)
+
+    # -- inspector reminders --------------------------------------------------
+
+    def send_inspection_reminder(self, inspector: User, inspection: Inspection, now: datetime) -> Email:
+        """Send a reminder email to an inspector about an upcoming inspection."""
+        prop = self.db.properties.get(inspection.property_id)
+        subject, body = self.render(
+            "inspection_reminder",
+            {
+                "inspector": {"name": inspector.name},
+                "property": {"address": prop.address, "postcode": prop.postcode},
+                "inspection": {
+                    "date": inspection.starts_at.date().isoformat(),
+                    "time": inspection.starts_at.strftime("%H:%M"),
+                    "ends": inspection.ends_at.strftime("%H:%M"),
+                    "notes": inspection.notes or "none",
+                },
+            },
+        )
+        return self.send(inspector.email, subject, body, now)
+
+    def send_reminders_for_day(self, day: datetime, now: datetime) -> list[Email]:
+        """Send reminder emails for inspections starting the next working day after `day`."""
+        reminder_day = day.date() + timedelta(days=1)
+        while not is_working_day(reminder_day):
+            reminder_day += timedelta(days=1)
+
+        reminders: list[Email] = []
+        for inspection in self.db.inspections.starting_on(reminder_day):
+            if inspection.inspector_id is None or inspection.status == InspectionStatus.CANCELLED:
+                continue
+            inspector = self.db.users.get(inspection.inspector_id)
+            if not inspector.active:
+                continue
+            reminder = self.send_inspection_reminder(inspector, inspection, now)
+            reminders.append(reminder)
+        return reminders
