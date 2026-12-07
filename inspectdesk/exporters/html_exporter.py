@@ -114,7 +114,7 @@ class HtmlExporter:
             for f in items:
                 rows.append(
                     "<tr>"
-                    f"<td>{room}</td>"
+                    f"<td>{html_escape(room)}</td>"
                     f"<td>{html_escape(CATEGORIES.get(f.category, f.category))}</td>"
                     f'<td class="sev-{f.severity.value}">{f.severity.value.title()}</td>'
                     f"<td>{html_escape(f.description)}</td>"

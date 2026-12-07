@@ -131,13 +131,27 @@ class FindingService:
             raise ValidationError("Room is required", field="room")
         if not description.strip():
             raise ValidationError("Description is required", field="description")
+        room = room.strip()
+        category = normalise_category(category)
+        severity = parse_severity(severity)
+        description = description.strip()
+
+        # Check for existing finding with same inspection_id, room, and category
+        existing = self._find_existing(inspection_id, room, category)
+        if existing is not None:
+            self._merge(existing, severity, description)
+            self.audit.record("finding", existing.id, "merged", actor.id, now, f"{existing.severity.value} {existing.category}")
+            if report is not None:
+                self.refresh_report(report, actor, now)
+            return existing
+
         finding = Finding(
             id=None,
             inspection_id=inspection_id,
-            room=room.strip(),
-            category=normalise_category(category),
-            severity=parse_severity(severity),
-            description=description.strip(),
+            room=room,
+            category=category,
+            severity=severity,
+            description=description,
             photo_ref=(photo_ref or None),
             created_at=now,
         )
@@ -147,8 +161,28 @@ class FindingService:
             self.refresh_report(report, actor, now)
         return finding
 
+    def _find_existing(self, inspection_id: int, room: str, category: str) -> Finding | None:
+        """Return the first finding on this inspection matching room and category, or None."""
+        for f in self.db.findings.for_inspection(inspection_id):
+            if f.room == room and f.category == category:
+                return f
+        return None
+
+    def _merge(self, existing: Finding, new_severity: Severity, new_description: str) -> Finding:
+        """Merge a new finding into an existing one: keep higher severity, combine descriptions."""
+        if new_severity.rank > existing.severity.rank:
+            existing.severity = new_severity
+        if existing.description:
+            existing.description = f"{existing.description}; {new_description}"
+        else:
+            existing.description = new_description
+        self.db.findings.update(existing)
+        return existing
+
     def update(self, finding_id: int, actor: User, now: datetime, **changes) -> Finding:
         finding = self.db.findings.get(finding_id)
+        old_room = finding.room
+        old_category = finding.category
         _, report = self._editable_inspection(finding.inspection_id, actor)
         if "room" in changes:
             finding.room = changes["room"].strip()
@@ -160,6 +194,22 @@ class FindingService:
             finding.description = changes["description"].strip()
         if "photo_ref" in changes:
             finding.photo_ref = changes["photo_ref"] or None
+
+        # Check if the updated room+category now matches a different existing finding
+        new_room = finding.room
+        new_category = finding.category
+        if old_room != new_room or old_category != new_category:
+            other = self._find_existing(finding.inspection_id, new_room, new_category)
+            if other is not None and other.id != finding.id:
+                # Merge into the other finding
+                self._merge(other, finding.severity, finding.description)
+                self.db.findings.delete(finding.id)
+                finding = other
+                self.audit.record("finding", finding.id, "updated", actor.id, now, ",".join(sorted(changes)))
+                if report is not None:
+                    self.refresh_report(report, actor, now)
+                return finding
+
         self.db.findings.update(finding)
         self.audit.record("finding", finding.id, "updated", actor.id, now, ",".join(sorted(changes)))
         if report is not None:

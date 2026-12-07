@@ -43,6 +43,22 @@ def test_html_export_escapes_finding_descriptions(desk, report_with_findings):
     assert '<td class="sev-major">Major</td>' in html
 
 
+def test_html_export_escapes_room_names(desk, live_inspection, inspector):
+    desk.findings.add(live_inspection.id, inspector, "Kitchen<script>alert(1)</script>", "electrical", "minor", "Wiring OK.", WEDNESDAY_10)
+    built = desk.reports.create(live_inspection.id, inspector, LATER)
+    found = desk.db.findings.for_inspection(built.report.inspection_id)
+    html = HtmlExporter().export(built.report, built.version, found, "R")
+    assert "Kitchen&lt;script&gt;alert(1)&lt;/script&gt;" in html
+
+
+def test_html_export_escapes_photo_references(desk, live_inspection, inspector):
+    desk.findings.add(live_inspection.id, inspector, "Hall", "finishes", "minor", "Scuff mark.", WEDNESDAY_10, photo_ref='<img src=x onerror=alert(1)>')
+    built = desk.reports.create(live_inspection.id, inspector, LATER)
+    found = desk.db.findings.for_inspection(built.report.inspection_id)
+    html = HtmlExporter().export(built.report, built.version, found, "R")
+    assert "&lt;img src=x onerror=alert(1)&gt;" in html
+
+
 def test_html_export_urgent_banner(desk, live_inspection, inspector):
     desk.findings.add(live_inspection.id, inspector, "Hall", "fire_safety", "critical", "No smoke alarms.", WEDNESDAY_10)
     built = desk.reports.create(live_inspection.id, inspector, LATER)
